@@ -1,0 +1,21 @@
+# Read about fixtures at https://api.rubyonrails.org/classes/ActiveRecord/FixtureSet.html
+
+one:
+  driver: one
+  vehicle: one
+  merchant: one
+  kind: MyString
+  amount_cents: 1
+  currency: MyString
+  expense_occurred_at: 2026-01-18 17:40:40
+  recorded_at: 2026-01-18 17:40:40
+
+two:
+  driver: two
+  vehicle: two
+  merchant: two
+  kind: MyString
+  amount_cents: 1
+  currency: MyString
+  expense_occurred_at: 2026-01-18 17:40:40
+  recorded_at: 2026-01-18 17:40:40

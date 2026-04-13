@@ -1,0 +1,35 @@
+# Variáveis de ambiente (nunca commitar)
+/.env*
+**/.env*
+
+# Rails master keys (nunca commitar)
+**/config/master.key
+
+# Credenciais criptografadas Rails
+**/config/credentials.yml.enc
+
+# Bundler
+**/.bundle
+
+# Logs e temporários
+**/log/*
+**/tmp/*
+!**/log/.keep
+!**/tmp/.keep
+!**/tmp/pids/
+!**/tmp/pids/.keep
+!**/tmp/storage/
+
+# Assets compilados
+**/public/assets
+
+# Storage (uploads em desenvolvimento)
+**/storage/*
+!**/storage/.keep
+
+# Ruby LSP
+**/.ruby-lsp
+
+# Sistema operacional
+.DS_Store
+Thumbs.db

@@ -1,0 +1,4 @@
+audit_dispatch_d1:
+  cron: "0 6 * * *"   # todo dia 06:00
+  class: "Audit::DispatchD1Job"
+  queue: audit

@@ -1,0 +1,136 @@
+services:
+  redis:
+    image: redis:7
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS}
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  postgres_monolith:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${MONOLITH_DB_NAME}
+    volumes:
+      - pg_monolith:/var/lib/postgresql/data
+
+  postgres_fraud:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${FRAUD_DB_NAME}
+    volumes:
+      - pg_fraud:/var/lib/postgresql/data
+
+  monolith:
+    build:
+      context: ./apps/monolith
+    command: bash -lc "bundle install && bin/rails db:prepare && bin/rails s -b 0.0.0.0 -p 3000"
+    environment:
+      DB_HOST: postgres_monolith
+      DB_PORT: 5432
+      DB_NAME: ${MONOLITH_DB_NAME}
+      DB_USER: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER}:${RABBITMQ_DEFAULT_PASS}@rabbitmq:5672
+      REDIS_URL: redis://redis:6379/0
+      RAILS_ENV: development
+      RAILS_LOG_TO_STDOUT: "true"
+      AUDIT_HEAVY_MODE: "true"
+    ports:
+      - "3000:3000"
+    depends_on:
+      - postgres_monolith
+      - redis
+      - rabbitmq
+    volumes:
+      - ./apps/monolith:/app
+
+  monolith_sidekiq:
+    build:
+      context: ./apps/monolith
+    command: bash -lc "bundle install && bundle exec sidekiq -C config/sidekiq.yml"
+    environment:
+      DB_HOST: postgres_monolith
+      DB_PORT: 5432
+      DB_NAME: ${MONOLITH_DB_NAME}
+      DB_USER: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      REDIS_URL: redis://redis:6379/0
+      RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER}:${RABBITMQ_DEFAULT_PASS}@rabbitmq:5672
+      RAILS_ENV: development
+      RAILS_LOG_TO_STDOUT: "true"
+      AUDIT_HEAVY_MODE: "true"
+    depends_on:
+      - postgres_monolith
+      - redis
+      - rabbitmq
+    volumes:
+      - ./apps/monolith:/app
+
+  fraud_service:
+    build:
+      context: ./apps/fraud_service
+    command: bash -lc "bundle install && bin/rails db:prepare && bin/rails s -b 0.0.0.0 -p 3001"
+    environment:
+      DB_HOST: postgres_fraud
+      DB_PORT: 5432
+      DB_NAME: ${FRAUD_DB_NAME}
+      DB_USER: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER}:${RABBITMQ_DEFAULT_PASS}@rabbitmq:5672
+      REDIS_URL: redis://redis:6379/1
+      RAILS_ENV: development
+    ports:
+      - "3001:3001"
+    depends_on:
+      - postgres_fraud
+      - redis
+      - rabbitmq
+    volumes:
+      - ./apps/fraud_service:/app
+
+  fraud_worker:
+    build:
+      context: ./apps/fraud_service
+    command: bash -lc "bundle install && bundle exec ruby lib/events/consumer.rb"
+    tty: true
+    stdin_open: true
+    environment:
+      DB_HOST: postgres_fraud
+      DB_PORT: 5432
+      DB_NAME: ${FRAUD_DB_NAME}
+      DB_USER: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER}:${RABBITMQ_DEFAULT_PASS}@rabbitmq:5672
+      RABBITMQ_ROUTING_KEY: audit.batch_ready.v1
+      RABBITMQ_QUEUE: fraud_audit_queue
+      REDIS_URL: redis://redis:6379/1
+      RAILS_ENV: development
+      FRAUD_HEAVY_MODE: "true"
+      FRAUD_HEAVY_ITERATIONS: "20000"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      postgres_fraud:
+        condition: service_started
+      redis:
+        condition: service_started
+    volumes:
+      - ./apps/fraud_service:/app
+
+volumes:
+  pg_monolith:
+  pg_fraud:
